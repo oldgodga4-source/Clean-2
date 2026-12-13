@@ -1,0 +1,359 @@
+<?xml version='1.0' encoding='utf-8'?>
+<roblox version="4"><Item class="DataModel" referent="RBX0"><Properties /><Item class="ReplicatedStorage" referent="RBX2"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX7"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">GameConfig</string><ProtectedString name="Source">local C = {
+ DataStoreName="CleaningTycoon_Full_v1", StartingMoney=100, PlotCount=6,
+ CarWashUnlockMoney=500, AutoSaveSeconds=60, DataRetries=3,
+ CarpetSpawnCount=8, CarpetRespawnSeconds=25, CarArrivalSeconds=18,
+}
+return C</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX9"><Properties><string name="Name">RarityConfig</string><ProtectedString name="Source">return {
+ Common={Chance=60,Payout=10,Color=Color3.fromRGB(180,180,180)},
+ Rare={Chance=25,Payout=25,Color=Color3.fromRGB(60,150,255)},
+ Epic={Chance=10,Payout=60,Color=Color3.fromRGB(180,80,255)},
+ Legendary={Chance=4,Payout=150,Color=Color3.fromRGB(255,170,35)},
+ Mythic={Chance=1,Payout=400,Color=Color3.fromRGB(255,70,100)},
+}</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX10"><Properties><string name="Name">JobConfig</string><ProtectedString name="Source">return {
+ CarpetCleaner={DisplayName="Carpet Cleaner",Description="Clean dirty carpets around your plot.",UnlockMoney=0},
+ CarWash={DisplayName="Car Wash",Description="Wash customer cars inside your own station.",UnlockMoney=500},
+}</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX11"><Properties><string name="Name">ToolConfig</string><ProtectedString name="Source">return {
+ Sponge={Price=0,Speed=1,Quality=1,Category="Exterior"},
+ Soap={Price=100,Speed=1.2,Quality=1.15,Category="Exterior"},
+ PressureWasher={Price=350,Speed=1.8,Quality=1.3,Category="Exterior"},
+ Vacuum={Price=250,Speed=1.5,Quality=1.25,Category="Interior"},
+}</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX12"><Properties><string name="Name">UpgradeConfig</string><ProtectedString name="Source">return {
+ CleaningSpeed={DisplayName="Cleaning Speed",BaseCost=100,CostMultiplier=1.5,BonusPerLevel=0.12,MaxLevel=20},
+ Earnings={DisplayName="Earnings Boost",BaseCost=150,CostMultiplier=1.6,BonusPerLevel=0.08,MaxLevel=20},
+ CarpetCapacity={DisplayName="Carpet Capacity",BaseCost=200,CostMultiplier=1.7,BonusPerLevel=1,MaxLevel=15},
+}</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">CarWashConfig</string><ProtectedString name="Source">return {
+ ArrivalInterval=18, ExteriorBasePayout=80, InteriorBasePayout=70,
+ MaxQuality=100, CleanDuration=3, NPCDriveSeconds=5,
+}</ProtectedString></Properties></Item></Item><Item class="Folder" referent="RBX14"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteEvent" referent="RBX15"><Properties><string name="Name">Request</string></Properties></Item><Item class="RemoteEvent" referent="RBX16"><Properties><string name="Name">Notify</string></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX3"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Folder" referent="RBX17"><Properties><string name="Name">Services</string></Properties></Item><Item class="Folder" referent="RBX18"><Properties><string name="Name">Jobs</string></Properties><Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">JobBase</string><ProtectedString name="Source">local JobBase={}
+JobBase.__index=JobBase
+function JobBase.new(id,dataService,plotService)
+ return setmetatable({Id=id,DataService=dataService,PlotService=plotService,Active={}},JobBase)
+end
+function JobBase:Unlock(player,cost)
+ local d=self.DataService:Get(player); if not d or d.Money&lt;cost then return false end
+ d.UnlockedJobs[self.Id]=true; return true
+end
+function JobBase:Start(player) if not self.PlotService:Get(player) then return false end; self.Active[player]=true; return true end
+function JobBase:Stop(player) self.Active[player]=nil end
+function JobBase:Reward(player,amount) if not self.Active[player] then return false end; return self.DataService:AddMoney(player,amount) end
+return JobBase</ProtectedString></Properties></Item></Item><Item class="Script" referent="RBX20"><Properties><string name="Name">Main</string><ProtectedString name="Source">local Players=game:GetService("Players")
+local RS=game:GetService("ReplicatedStorage")
+local SSS=game:GetService("ServerScriptService")
+local DSS=game:GetService("DataStoreService")
+local TweenService=game:GetService("TweenService")
+local PathfindingService=game:GetService("PathfindingService")
+local Config=require(RS.Shared.GameConfig)
+local Rarities=require(RS.Shared.RarityConfig)
+local Jobs=require(RS.Shared.JobConfig)
+local Tools=require(RS.Shared.ToolConfig)
+local Upgrades=require(RS.Shared.UpgradeConfig)
+local Wash=require(RS.Shared.CarWashConfig)
+local Store=DSS:GetDataStore(Config.DataStoreName)
+local Remotes=RS:FindFirstChild("Remotes") or Instance.new("Folder",RS); Remotes.Name="Remotes"
+local function remote(name)
+ local r=Remotes:FindFirstChild(name) or Instance.new("RemoteEvent"); r.Name=name; r.Parent=Remotes; return r
+end
+local Notify=remote("Notify"); local Request=remote("Request")
+local plotsFolder=workspace:FindFirstChild("Plots") or Instance.new("Folder",workspace); plotsFolder.Name="Plots"
+local data,plots,activeCars,carBusy,carpetCooldown={}, {}, {}, {}, {}
+local function defaultData()
+ return {Money=Config.StartingMoney,Inventory={Sponge=true},Equipped={Exterior="Sponge",Interior="Vacuum"},Upgrades={},UnlockedJobs={CarpetCleaner=true},PlotName=nil}
+end
+local function load(p)
+ local d
+ for n=1,Config.DataRetries do
+  local ok,v=pcall(function() return Store:GetAsync("P"..p.UserId) end)
+  if ok then d=v; break end; task.wait(n)
+ end
+ if type(d)~="table" then d=defaultData() end
+ d.Money=math.max(0,tonumber(d.Money) or Config.StartingMoney)
+ d.Inventory=type(d.Inventory)=="table" and d.Inventory or {Sponge=true}
+ d.Equipped=type(d.Equipped)=="table" and d.Equipped or {Exterior="Sponge",Interior="Vacuum"}
+ d.Upgrades=type(d.Upgrades)=="table" and d.Upgrades or {}
+ d.UnlockedJobs=type(d.UnlockedJobs)=="table" and d.UnlockedJobs or {CarpetCleaner=true}
+ data[p]=d
+ return d
+end
+local function save(p)
+ local d=data[p]; if not d then return end
+ for n=1,Config.DataRetries do
+  local ok=pcall(function() Store:UpdateAsync("P"..p.UserId,function() return d end) end)
+  if ok then return end; task.wait(n)
+ end
+end
+local function notify(p,msg) Notify:FireClient(p,msg) end
+local function money(p,amount)
+ local d=data[p]; if not d then return false end
+ d.Money=math.floor(d.Money+amount)
+ local ls=p:FindFirstChild("leaderstats"); if ls and ls:FindFirstChild("Money") then ls.Money.Value=d.Money end
+ if d.Money&gt;=Config.CarWashUnlockMoney then d.UnlockedJobs.CarWash=true end
+ return true
+end
+local function part(parent,name,size,cf,color,mat)
+ local x=Instance.new("Part"); x.Name=name; x.Size=size; x.CFrame=cf; x.Anchored=true; x.TopSurface=Enum.SurfaceType.Smooth; x.BottomSurface=Enum.SurfaceType.Smooth
+ x.Color=color or Color3.fromRGB(120,120,120); x.Material=mat or Enum.Material.Concrete; x.Parent=parent; return x
+end
+local function label(part0,text)
+ local gui=Instance.new("BillboardGui"); gui.Size=UDim2.fromOffset(180,45); gui.StudsOffset=Vector3.new(0,3,0); gui.AlwaysOnTop=true; gui.Parent=part0
+ local t=Instance.new("TextLabel"); t.Size=UDim2.fromScale(1,1); t.BackgroundTransparency=1; t.Text=text; t.TextScaled=true; t.Font=Enum.Font.GothamBold; t.TextColor3=Color3.new(1,1,1); t.TextStrokeTransparency=.25; t.Parent=gui
+end
+local function weightedRarity()
+ local total=0; for _,v in pairs(Rarities) do total+=v.Chance end
+ local r=math.random()*total; local sum=0
+ for name,v in pairs(Rarities) do sum+=v.Chance; if r&lt;=sum then return name,v end end
+ return "Common",Rarities.Common
+end
+local function makeCar(plot,p)
+ local old=activeCars[p]; if old and old.Parent then old:Destroy() end
+ local folder=plot:FindFirstChild("CarWash")
+ if not folder then return end
+ local spawn=folder:FindFirstChild("NPCSpawn"); local park=folder:FindFirstChild("ParkingSpot")
+ if not spawn or not park then return end
+ local model=Instance.new("Model"); model.Name="CustomerCar"; model.Parent=folder
+ local body=part(model,"Body",Vector3.new(9,2,15),spawn.CFrame,Color3.fromRGB(math.random(40,230),math.random(40,230),math.random(40,230)),Enum.Material.Metal)
+ model.PrimaryPart=body
+ for _,x in ipairs({-1,1}) do for _,z in ipairs({-1,1}) do
+  local wheel=Instance.new("Part"); wheel.Name="Wheel"; wheel.Shape=Enum.PartType.Cylinder; wheel.Size=Vector3.new(2,1.3,2); wheel.CFrame=body.CFrame*CFrame.new(x*4,-1,z*4)*CFrame.Angles(0,0,math.rad(90)); wheel.Color=Color3.fromRGB(25,25,25); wheel.Anchored=true; wheel.Parent=model
+ end end
+ local glass=part(model,"Windshield",Vector3.new(7,.15,4),body.CFrame*CFrame.new(0,1.1,-3),Color3.fromRGB(90,170,200),Enum.Material.Glass); glass.Transparency=.25
+ local function prompt(name,action,offset)
+  local holder=part(model,name.."Prompt",Vector3.new(.3,.3,.3),body.CFrame*CFrame.new(offset),Color3.new(1,1,1)); holder.Transparency=1; holder.CanCollide=false
+  local pr=Instance.new("ProximityPrompt"); pr.ActionText=action; pr.ObjectText="Customer Car"; pr.HoldDuration=0; pr.MaxActivationDistance=12; pr.Parent=holder; return pr
+ end
+ local ext=prompt("Exterior","Wash Exterior",Vector3.new(0,2,0))
+ local int=prompt("Interior","Vacuum Interior",Vector3.new(0,2,-4))
+ local arrived=CFrame.new(park.Position+Vector3.new(0,1.5,0))*park.CFrame.Rotation
+ local start=body.CFrame
+ local tween=TweenService:Create(body,TweenInfo.new(Wash.NPCDriveSeconds,Enum.EasingStyle.Linear),{CFrame=arrived})
+ -- Move all car parts with a model pivot loop for consistent positioning.
+ local offset=arrived*start:Inverse()
+ for _,obj in ipairs(model:GetChildren()) do if obj:IsA("BasePart") then obj.CFrame=offset*obj.CFrame end end
+ local extQ,intQ=0,0; carBusy[p]=false
+ local function doWash(kind,player)
+  if player~=p or carBusy[p] then return end
+  if not plots[p] or not model.Parent then return end
+  local d=data[p]; local equipped=d.Equipped[kind]
+  local tool=Tools[equipped]
+  if not tool or not d.Inventory[equipped] or tool.Category~=(kind=="Exterior" and "Exterior" or "Interior") then notify(p,"Equip a suitable "..kind.." tool first."); return end
+  local ch=p.Character; local hr=ch and ch:FindFirstChild("HumanoidRootPart")
+  if not hr or (hr.Position-body.Position).Magnitude&gt;18 then return end
+  carBusy[p]=true
+  local q=math.clamp(tool.Quality*65+(d.Upgrades.CleaningSpeed or 0)*2,1,100)
+  if kind=="Exterior" then extQ=math.max(extQ,q) else intQ=math.max(intQ,q) end
+  notify(p,kind.." cleaned! Quality: "..math.floor(q).."%")
+  if extQ&gt;0 and intQ&gt;0 then
+   local bonus=1+(d.Upgrades.Earnings or 0)*.08
+   local payout=math.floor((Wash.ExteriorBasePayout*extQ/100+Wash.InteriorBasePayout*intQ/100)*bonus)
+   money(p,payout); notify(p,"Car completed! +$"..payout)
+   activeCars[p]=nil; model:Destroy(); carBusy[p]=false
+  else
+   carBusy[p]=false
+  end
+ end
+ ext.Triggered:Connect(function(player) doWash("Exterior",player) end)
+ int.Triggered:Connect(function(player) doWash("Interior",player) end)
+ activeCars[p]=model
+ notify(p,"A customer has arrived at your car wash.")
+end
+local function createPlot(i)
+ local m=Instance.new("Model"); m.Name="Plot"..i; m.Parent=plotsFolder
+ local x=(i-1)*125
+ part(m,"Ground",Vector3.new(110,1,100),CFrame.new(x,0,0),Color3.fromRGB(70,135,75),Enum.Material.Grass)
+ local sp=part(m,"Spawn",Vector3.new(8,1,8),CFrame.new(x,1,35),Color3.fromRGB(40,170,255)); label(sp,"YOUR PLOT")
+ local carpet=Instance.new("Folder"); carpet.Name="CarpetArea"; carpet.Parent=m
+ local carpetSpawns=Instance.new("Folder"); carpetSpawns.Name="CarpetSpawns"; carpetSpawns.Parent=carpet
+ for n=1,Config.CarpetSpawnCount do
+  local px=x+math.random(-35,35); local pz=math.random(-25,15)
+  part(carpetSpawns,"Spawn"..n,Vector3.new(1,.2,1),CFrame.new(px,1,pz),Color3.new(1,1,1)).Transparency=1
+ end
+ local wash=Instance.new("Folder"); wash.Name="CarWash"; wash.Parent=m
+ part(wash,"WashFloor",Vector3.new(36,1,35),CFrame.new(x+28,1,-27),Color3.fromRGB(90,95,105),Enum.Material.Concrete)
+ local entry=part(wash,"Entry",Vector3.new(2,1,2),CFrame.new(x+28,2,-48),Color3.fromRGB(255,200,30)); entry.Transparency=1
+ local park=part(wash,"ParkingSpot",Vector3.new(12,.3,18),CFrame.new(x+28,1.7,-27),Color3.fromRGB(30,180,90)); park.Transparency=.35
+ local exit=part(wash,"Exit",Vector3.new(2,1,2),CFrame.new(x+28,2,-7),Color3.fromRGB(255,80,80)); exit.Transparency=1
+ local npc=part(wash,"NPCSpawn",Vector3.new(2,1,2),CFrame.new(x+28,2,-48),Color3.fromRGB(255,255,255)); npc.Transparency=1
+ label(park,"CAR WASH")
+ return m
+end
+for i=1,Config.PlotCount do if not plotsFolder:FindFirstChild("Plot"..i) then createPlot(i) end end
+local function spawnCarpet(p,plot)
+ local area=plot:FindFirstChild("CarpetArea"); local spawns=area and area:FindFirstChild("CarpetSpawns")
+ if not spawns then return end
+ local choices=spawns:GetChildren(); if #choices==0 then return end
+ local spot=choices[math.random(1,#choices)]
+ local rarity,info=weightedRarity()
+ local rug=part(area,"DirtyCarpet",Vector3.new(math.random(7,12),.25,math.random(7,12)),spot.CFrame*CFrame.new(0,.3,0),info.Color,Enum.Material.Fabric)
+ rug:SetAttribute("OwnerUserId",p.UserId); rug:SetAttribute("Rarity",rarity); rug:SetAttribute("Payout",info.Payout)
+ label(rug,rarity.." Carpet  ($"..info.Payout..")")
+ local pr=Instance.new("ProximityPrompt"); pr.ActionText="Clean"; pr.ObjectText=rarity.." Carpet"; pr.HoldDuration=1.5; pr.MaxActivationDistance=10; pr.Parent=rug
+ pr.Triggered:Connect(function(player)
+  if player~=p or rug:GetAttribute("OwnerUserId")~=player.UserId then return end
+  if carpetCooldown[rug] then return end; carpetCooldown[rug]=true
+  local hr=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+  if not hr or (hr.Position-rug.Position).Magnitude&gt;13 then return end
+  local d=data[p]; local reward=math.floor((rug:GetAttribute("Payout") or 0)*(1+(d.Upgrades.Earnings or 0)*.08))
+  money(p,reward); notify(p,"Carpet cleaned! +$"..reward); rug:Destroy(); carpetCooldown[rug]=nil
+  task.delay(Config.CarpetRespawnSeconds,function() if p.Parent and plots[p] then spawnCarpet(p,plot) end end)
+ end)
+end
+local function assign(p)
+ for _,plot in ipairs(plotsFolder:GetChildren()) do
+  if not plot:GetAttribute("OwnerUserId") then
+   plot:SetAttribute("OwnerUserId",p.UserId); plots[p]=plot
+   local d=data[p]; d.PlotName=plot.Name
+   p.CharacterAdded:Connect(function(ch)
+    local hr=ch:WaitForChild("HumanoidRootPart",10); local spawn=plot:FindFirstChild("Spawn")
+    if hr and spawn then ch:PivotTo(spawn.CFrame+Vector3.new(0,4,0)) end
+   end)
+   if p.Character then local spawn=plot:FindFirstChild("Spawn"); if spawn then p.Character:PivotTo(spawn.CFrame+Vector3.new(0,4,0)) end end
+   for n=1,Config.CarpetSpawnCount do spawnCarpet(p,plot) end
+   task.spawn(function()
+    while p.Parent and plots[p]==plot do
+     task.wait(Config.CarArrivalSeconds)
+     if p.Parent and data[p] and data[p].UnlockedJobs.CarWash and not (activeCars[p] and activeCars[p].Parent) then makeCar(plot,p) end
+    end
+   end)
+   return true
+  end
+ end
+ return false
+end
+local function teleportWash(p)
+ local plot=plots[p]; if not plot then return end
+ local d=data[p]; if not d.UnlockedJobs.CarWash then notify(p,"Car Wash unlocks at $500."); return end
+ local spot=plot.CarWash:FindFirstChild("ReturnPoint") or plot.CarWash:FindFirstChild("ParkingSpot")
+ local hr=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+ if hr and spot then hr.CFrame=spot.CFrame*CFrame.new(0,3,12) end
+end
+local function upgradeCost(id,level)
+ local c=Upgrades[id]; if not c then return nil end
+ return math.floor(c.BaseCost*(c.CostMultiplier^level))
+end
+Request.OnServerEvent:Connect(function(p,action,a,b)
+ local d=data[p]; local plot=plots[p]; if not d then return end
+ if action=="StartJob" then
+  if a=="CarpetCleaner" then notify(p,"Carpet Cleaner started. Clean carpets in your plot.")
+  elseif a=="CarWash" then teleportWash(p) end
+ elseif action=="BuyTool" then
+  local t=Tools[a]; if not t then return end
+  if d.Inventory[a] then notify(p,"You already own this tool."); return end
+  if d.Money&lt;t.Price then notify(p,"Not enough money."); return end
+  money(p,-t.Price); d.Inventory[a]=true; notify(p,"Purchased "..a..".")
+ elseif action=="EquipTool" then
+  local t=Tools[a]; if not t or not d.Inventory[a] then return end
+  local slot=t.Category; d.Equipped[slot]=a; notify(p,a.." equipped for "..slot..".")
+ elseif action=="BuyUpgrade" then
+  local c=Upgrades[a]; if not c then return end
+  local level=d.Upgrades[a] or 0; if level&gt;=c.MaxLevel then notify(p,"Upgrade maxed."); return end
+  local cost=upgradeCost(a,level); if d.Money&lt;cost then notify(p,"Not enough money."); return end
+  money(p,-cost); d.Upgrades[a]=level+1; notify(p,a.." upgraded to level "..(level+1)..".")
+ elseif action=="GetState" then
+  local out={Money=d.Money,Inventory=d.Inventory,Equipped=d.Equipped,Upgrades=d.Upgrades,UnlockedJobs=d.UnlockedJobs,Tools=Tools,Jobs=Jobs,UpgradeConfig=Upgrades}
+  Notify:FireClient(p,{Type="State",Data=out})
+ end
+end)
+Players.PlayerAdded:Connect(function(p)
+ local d=load(p)
+ local ls=Instance.new("Folder"); ls.Name="leaderstats"; ls.Parent=p
+ local v=Instance.new("IntValue"); v.Name="Money"; v.Value=d.Money; v.Parent=ls
+ if not assign(p) then p:Kick("All plots are occupied. Try another server.") end
+end)
+Players.PlayerRemoving:Connect(function(p)
+ save(p); if plots[p] then plots[p]:SetAttribute("OwnerUserId",nil) end
+ if activeCars[p] then activeCars[p]:Destroy() end
+ plots[p]=nil; data[p]=nil; activeCars[p]=nil
+end)
+task.spawn(function() while true do task.wait(Config.AutoSaveSeconds); for _,p in ipairs(Players:GetPlayers()) do save(p) end end end)
+game:BindToClose(function() for _,p in ipairs(Players:GetPlayers()) do save(p) end; task.wait(2) end)
+</ProtectedString></Properties></Item></Item><Item class="Workspace" referent="RBX4"><Properties><string name="Name">Workspace</string></Properties><Item class="Folder" referent="RBX22"><Properties><string name="Name">Plots</string></Properties><Item class="Model" referent="RBX23"><Properties><string name="Name">Plot1</string></Properties><Item class="Part" referent="RBX24"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><Vector3 name="size">110, 1, 100</Vector3><CoordinateFrame name="CFrame">0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item><Item class="Part" referent="RBX25"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><Vector3 name="size">8, 1, 8</Vector3><CoordinateFrame name="CFrame">0, 1, 35, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item></Item><Item class="Model" referent="RBX26"><Properties><string name="Name">Plot2</string></Properties><Item class="Part" referent="RBX27"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><Vector3 name="size">110, 1, 100</Vector3><CoordinateFrame name="CFrame">125, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item><Item class="Part" referent="RBX28"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><Vector3 name="size">8, 1, 8</Vector3><CoordinateFrame name="CFrame">125, 1, 35, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item></Item><Item class="Model" referent="RBX29"><Properties><string name="Name">Plot3</string></Properties><Item class="Part" referent="RBX30"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><Vector3 name="size">110, 1, 100</Vector3><CoordinateFrame name="CFrame">250, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item><Item class="Part" referent="RBX31"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><Vector3 name="size">8, 1, 8</Vector3><CoordinateFrame name="CFrame">250, 1, 35, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item></Item><Item class="Model" referent="RBX32"><Properties><string name="Name">Plot4</string></Properties><Item class="Part" referent="RBX33"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><Vector3 name="size">110, 1, 100</Vector3><CoordinateFrame name="CFrame">375, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item><Item class="Part" referent="RBX34"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><Vector3 name="size">8, 1, 8</Vector3><CoordinateFrame name="CFrame">375, 1, 35, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item></Item><Item class="Model" referent="RBX35"><Properties><string name="Name">Plot5</string></Properties><Item class="Part" referent="RBX36"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><Vector3 name="size">110, 1, 100</Vector3><CoordinateFrame name="CFrame">500, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item><Item class="Part" referent="RBX37"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><Vector3 name="size">8, 1, 8</Vector3><CoordinateFrame name="CFrame">500, 1, 35, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item></Item><Item class="Model" referent="RBX38"><Properties><string name="Name">Plot6</string></Properties><Item class="Part" referent="RBX39"><Properties><string name="Name">Ground</string><bool name="Anchored">true</bool><Vector3 name="size">110, 1, 100</Vector3><CoordinateFrame name="CFrame">625, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item><Item class="Part" referent="RBX40"><Properties><string name="Name">Spawn</string><bool name="Anchored">true</bool><Vector3 name="size">8, 1, 8</Vector3><CoordinateFrame name="CFrame">625, 1, 35, 1, 0, 0, 0, 1, 0, 0, 0, 1</CoordinateFrame></Properties></Item></Item></Item></Item><Item class="StarterPlayer" referent="RBX5"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX6"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX21"><Properties><string name="Name">ClientController</string><ProtectedString name="Source">local Players=game:GetService("Players")
+local RS=game:GetService("ReplicatedStorage")
+local TweenService=game:GetService("TweenService")
+local player=Players.LocalPlayer
+local Request=RS:WaitForChild("Remotes"):WaitForChild("Request")
+local Notify=RS.Remotes:WaitForChild("Notify")
+local state={}
+local gui=Instance.new("ScreenGui"); gui.Name="CleaningTycoonHUD"; gui.ResetOnSpawn=false; gui.Parent=player:WaitForChild("PlayerGui")
+local scale=Instance.new("UIScale"); scale.Parent=gui
+local function resize()
+ local cam=workspace.CurrentCamera
+ if cam then scale.Scale=math.clamp(cam.ViewportSize.X/1000,.72,1.15) end
+end
+resize(); if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(resize) end
+local function make(class,parent,props)
+ local o=Instance.new(class); for k,v in pairs(props or {}) do o[k]=v end; o.Parent=parent; return o
+end
+local function round(o) make("UICorner",o,{CornerRadius=UDim.new(0,10)}) end
+local function stroke(o) make("UIStroke",o,{Color=Color3.fromRGB(0,0,0),Thickness=2,Transparency=.25}) end
+local function button(parent,text,size,pos)
+ local b=make("TextButton",parent,{Size=size,Position=pos,BackgroundColor3=Color3.fromRGB(28,32,40),BackgroundTransparency=.12,Text=text,TextColor3=Color3.new(1,1,1),TextSize=15,Font=Enum.Font.GothamBold,AutoButtonColor=true})
+ round(b); stroke(b); return b
+end
+local panel=make("Frame",gui,{Size=UDim2.fromOffset(390,420),Position=UDim2.new(.5,-195,.5,-210),BackgroundColor3=Color3.fromRGB(20,24,31),Visible=false})
+round(panel); stroke(panel)
+local title=make("TextLabel",panel,{Size=UDim2.new(1,-55,0,42),Position=UDim2.fromOffset(12,4),BackgroundTransparency=1,Text="CLEANING TYCOON",TextColor3=Color3.new(1,1,1),Font=Enum.Font.GothamBold,TextSize=20,TextXAlignment=Enum.TextXAlignment.Left})
+local close=button(panel,"X",UDim2.fromOffset(36,32),UDim2.new(1,-44,0,8))
+local content=make("ScrollingFrame",panel,{Size=UDim2.new(1,-20,1,-58),Position=UDim2.fromOffset(10,50),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=5,CanvasSize=UDim2.new()})
+local layout=make("UIListLayout",content,{Padding=UDim.new(0,7),SortOrder=Enum.SortOrder.LayoutOrder})
+layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() content.CanvasSize=UDim2.fromOffset(0,layout.AbsoluteContentSize.Y+10) end)
+local function clear() for _,v in ipairs(content:GetChildren()) do if v:IsA("GuiObject") then v:Destroy() end end end
+local function row(text,action)
+ local f=make("Frame",content,{Size=UDim2.new(1,-8,0,66),BackgroundColor3=Color3.fromRGB(39,45,56)}); round(f)
+ make("TextLabel",f,{Size=UDim2.new(1,-112,1,-8),Position=UDim2.fromOffset(9,4),BackgroundTransparency=1,Text=text,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextColor3=Color3.new(1,1,1),Font=Enum.Font.Gotham,TextSize=13})
+ local b=button(f,action.Text,UDim2.fromOffset(94,40),UDim2.new(1,-102,.5,-20)); b.MouseButton1Click:Connect(action.Callback)
+end
+local function open(name,build)
+ title.Text=name; clear(); panel.Visible=true; build()
+end
+local function jobs()
+ open("JOBS",function()
+  local j=state.Jobs or {}
+  for id,v in pairs(j) do
+   local unlocked=state.UnlockedJobs and state.UnlockedJobs[id]
+   row(v.DisplayName.." | "..v.Description.."\n"..(unlocked and "Unlocked" or ("Unlock at $"..v.UnlockMoney)),{Text=unlocked and "GO" or "LOCKED",Callback=function() if unlocked then Request:FireServer("StartJob",id) end end})
+  end
+ end)
+end
+local function tools()
+ open("CLEANING TOOLS",function()
+  for id,t in pairs(state.Tools or {}) do
+   local owned=state.Inventory and state.Inventory[id]
+   local slot=t.Category
+   row(id.." ("..slot..") | $"..t.Price.." | Speed x"..t.Speed,{Text=owned and (state.Equipped and state.Equipped[slot]==id and "EQUIPPED" or "EQUIP") or "BUY",Callback=function()
+    Request:FireServer(owned and "EquipTool" or "BuyTool",id); task.delay(.2,function() Request:FireServer("GetState") end)
+   end})
+  end
+ end)
+end
+local function upgrades()
+ open("UPGRADES",function()
+  for id,u in pairs(state.UpgradeConfig or {}) do
+   local lvl=(state.Upgrades and state.Upgrades[id]) or 0
+   local cost=math.floor(u.BaseCost*(u.CostMultiplier^lvl))
+   row(u.DisplayName.." | Level "..lvl.."/"..u.MaxLevel.." | Next: $"..cost,{Text=lvl&gt;=u.MaxLevel and "MAX" or "BUY",Callback=function() if lvl&lt;u.MaxLevel then Request:FireServer("BuyUpgrade",id); task.delay(.2,function() Request:FireServer("GetState") end) end end})
+  end
+ end)
+end
+local function navButton(text,x,callback)
+ local b=button(gui,text,UDim2.fromOffset(112,42),UDim2.new(0,x,1,-55)); b.MouseButton1Click:Connect(callback); return b
+end
+navButton("JOBS",12,jobs); navButton("UPGRADES",132,upgrades); navButton("TOOLS",252,tools)
+close.MouseButton1Click:Connect(function() panel.Visible=false end)
+local moneyLabel=make("TextLabel",gui,{Size=UDim2.fromOffset(180,38),Position=UDim2.fromOffset(12,12),BackgroundColor3=Color3.fromRGB(20,24,31),TextColor3=Color3.fromRGB(120,255,150),Font=Enum.Font.GothamBold,TextSize=19,Text="$0",})
+round(moneyLabel); stroke(moneyLabel)
+local function refresh()
+ Request:FireServer("GetState")
+end
+Notify.OnClientEvent:Connect(function(msg)
+ if type(msg)=="table" and msg.Type=="State" then
+  state=msg.Data; moneyLabel.Text="$"..tostring(state.Money or 0)
+ elseif type(msg)=="string" then
+  local toast=make("TextLabel",gui,{Size=UDim2.fromOffset(320,42),Position=UDim2.new(.5,-160,0,58),BackgroundColor3=Color3.fromRGB(25,30,38),TextColor3=Color3.new(1,1,1),Text=msg,TextWrapped=true,Font=Enum.Font.GothamBold,TextSize=14})
+  round(toast); stroke(toast); task.delay(3,function() if toast then toast:Destroy() end end)
+ end
+end)
+task.spawn(function()
+ while true do task.wait(2); refresh() end
+end)
+refresh()
+</ProtectedString></Properties></Item></Item></Item></Item></roblox>
