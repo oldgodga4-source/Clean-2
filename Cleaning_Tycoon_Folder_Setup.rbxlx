@@ -1,0 +1,376 @@
+<?xml version='1.0' encoding='utf-8'?>
+<roblox version="4"><External name="nil" /><External name="nil" /><Item class="DataModel" referent="RBX0"><Properties><string name="Name">CleaningTycoon</string></Properties><Item class="ReplicatedStorage" referent="RBX1"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX7"><Properties><string name="Name">Configs</string></Properties><Item class="ModuleScript" referent="RBX18"><Properties><string name="Name">GameConfig</string><ProtectedString name="Source">local Config = {}
+
+Config.PlotCount = 6
+Config.StartingMoney = 0
+Config.AutoAssignJob = "CarpetCleaning"
+Config.CarpetRespawnDelay = 8
+Config.NPCSpawnInterval = 18
+Config.NPCWalkSpeed = 10
+Config.CarpetReward = {
+    Common = 25,
+    Uncommon = 45,
+    Rare = 85,
+    Epic = 150,
+    Legendary = 300
+}
+
+-- Plotlar Workspace/Plots içinde Plot1, Plot2... şeklinde olmalı.
+-- Her plotta Spawn, NPCSpawn ve CarpetDropOff adlı BasePart bulunmalı.
+return Config
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX19"><Properties><string name="Name">CarpetConfig</string><ProtectedString name="Source">local Config = {}
+
+-- Carpet modellerini ReplicatedStorage/Assets/Carpets içine koy.
+-- Her modelin içinde PrimaryPart ayarla ve Attribute olarak Rarity ver.
+-- Rarity: Common, Uncommon, Rare, Epic, Legendary
+Config.ModelNames = {
+    "Carpet_Common",
+    "Carpet_Uncommon",
+    "Carpet_Rare",
+    "Carpet_Epic",
+    "Carpet_Legendary"
+}
+
+Config.DefaultRarity = "Common"
+Config.CleanDuration = 5
+Config.CleanDistance = 14
+
+return Config
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">ToolConfig</string><ProtectedString name="Source">local Config = {}
+
+-- Gerçek Tool nesnelerini ReplicatedStorage/Assets/Tools içine koy.
+-- Tool isimleri örnek: Sponge, Soap, PressureWasher, Vacuum
+-- Her Tool'un Handle parçası olmalı (yoksa RequiresHandle=false yap).
+Config.Tools = {
+    Sponge = {Power = 1, CleanRate = 1},
+    Soap = {Power = 2, CleanRate = 1.25},
+    PressureWasher = {Power = 4, CleanRate = 1.75},
+    Vacuum = {Power = 3, CleanRate = 1.5}
+}
+
+return Config
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX21"><Properties><string name="Name">UpgradeConfig</string><ProtectedString name="Source">local Config = {}
+
+Config.Upgrades = {
+    CleaningSpeed = {
+        DisplayName = "Cleaning Speed",
+        MaxLevel = 10,
+        BasePrice = 100,
+        PriceMultiplier = 1.6,
+        BonusPerLevel = 0.1
+    },
+    CarryCapacity = {
+        DisplayName = "Carry Capacity",
+        MaxLevel = 10,
+        BasePrice = 150,
+        PriceMultiplier = 1.7,
+        BonusPerLevel = 1
+    },
+    Earnings = {
+        DisplayName = "Earnings",
+        MaxLevel = 10,
+        BasePrice = 200,
+        PriceMultiplier = 1.8,
+        BonusPerLevel = 0.1
+    }
+}
+
+return Config
+</ProtectedString></Properties></Item></Item><Item class="Folder" referent="RBX8"><Properties><string name="Name">Assets</string></Properties><Item class="Folder" referent="RBX9"><Properties><string name="Name">Carpets</string></Properties></Item><Item class="Folder" referent="RBX10"><Properties><string name="Name">CarpetNPCs</string></Properties></Item><Item class="Folder" referent="RBX11"><Properties><string name="Name">Tools</string></Properties></Item><Item class="Folder" referent="RBX12"><Properties><string name="Name">CustomerCars</string></Properties></Item><Item class="Folder" referent="RBX13"><Properties><string name="Name">UI</string></Properties></Item></Item><Item class="Folder" referent="RBX14"><Properties><string name="Name">Remotes</string></Properties><Item class="RemoteEvent" referent="RBX15"><Properties><string name="Name">Notify</string></Properties></Item><Item class="RemoteEvent" referent="RBX16"><Properties><string name="Name">JobUpdate</string></Properties></Item><Item class="RemoteEvent" referent="RBX17"><Properties><string name="Name">RequestAction</string></Properties></Item></Item></Item><Item class="ServerStorage" referent="RBX2"><Properties><string name="Name">ServerStorage</string></Properties><Item class="Folder" referent="RBX37"><Properties><string name="Name">RuntimeTemplates</string></Properties></Item></Item><Item class="Workspace" referent="RBX3"><Properties><string name="Name">Workspace</string></Properties><Item class="Folder" referent="RBX22"><Properties><string name="Name">Plots</string></Properties><Item class="Folder" referent="RBX23"><Properties><string name="Name">Plot1</string></Properties><Item class="Folder" referent="RBX24"><Properties><string name="Name">Place these Parts here: Spawn, NPCSpawn, CarpetDropOff</string></Properties></Item></Item><Item class="Folder" referent="RBX25"><Properties><string name="Name">Plot2</string></Properties><Item class="Folder" referent="RBX26"><Properties><string name="Name">Place these Parts here: Spawn, NPCSpawn, CarpetDropOff</string></Properties></Item></Item><Item class="Folder" referent="RBX27"><Properties><string name="Name">Plot3</string></Properties><Item class="Folder" referent="RBX28"><Properties><string name="Name">Place these Parts here: Spawn, NPCSpawn, CarpetDropOff</string></Properties></Item></Item><Item class="Folder" referent="RBX29"><Properties><string name="Name">Plot4</string></Properties><Item class="Folder" referent="RBX30"><Properties><string name="Name">Place these Parts here: Spawn, NPCSpawn, CarpetDropOff</string></Properties></Item></Item><Item class="Folder" referent="RBX31"><Properties><string name="Name">Plot5</string></Properties><Item class="Folder" referent="RBX32"><Properties><string name="Name">Place these Parts here: Spawn, NPCSpawn, CarpetDropOff</string></Properties></Item></Item><Item class="Folder" referent="RBX33"><Properties><string name="Name">Plot6</string></Properties><Item class="Folder" referent="RBX34"><Properties><string name="Name">Place these Parts here: Spawn, NPCSpawn, CarpetDropOff</string></Properties></Item></Item></Item></Item><Item class="ServerScriptService" referent="RBX4"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX35"><Properties><string name="Name">GameServer</string><ProtectedString name="Source">local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local Workspace = game:GetService("Workspace")
+local PathfindingService = game:GetService("PathfindingService")
+
+local Config = require(ReplicatedStorage.Configs.GameConfig)
+local CarpetConfig = require(ReplicatedStorage.Configs.CarpetConfig)
+local ToolConfig = require(ReplicatedStorage.Configs.ToolConfig)
+
+local Assets = ReplicatedStorage:WaitForChild("Assets")
+local CarpetModels = Assets:WaitForChild("Carpets")
+local NPCModels = Assets:WaitForChild("CarpetNPCs")
+local ToolModels = Assets:WaitForChild("Tools")
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Notify = Remotes:WaitForChild("Notify")
+local JobUpdate = Remotes:WaitForChild("JobUpdate")
+local plotsFolder = Workspace:WaitForChild("Plots")
+
+local playerPlots = {}
+local plotOwners = {}
+local activeCarpets = {}
+local npcRunning = {}
+
+local function notify(player, message)
+    Notify:FireClient(player, message)
+end
+
+local function getPart(plot, partName)
+    local obj = plot:FindFirstChild(partName, true)
+    if obj and obj:IsA("BasePart") then
+        return obj
+    end
+    return nil
+end
+
+local function getFreePlot()
+    for _, plot in ipairs(plotsFolder:GetChildren()) do
+        if not plotOwners[plot] then
+            return plot
+        end
+    end
+    return nil
+end
+
+local function giveConfiguredTools(player)
+    local backpack = player:WaitForChild("Backpack")
+    for toolName, _ in pairs(ToolConfig.Tools) do
+        local template = ToolModels:FindFirstChild(toolName)
+        if template and template:IsA("Tool") and not backpack:FindFirstChild(toolName) then
+            template:Clone().Parent = backpack
+        end
+    end
+end
+
+local function chooseCarpet()
+    local choices = {}
+    for _, name in ipairs(CarpetConfig.ModelNames) do
+        local model = CarpetModels:FindFirstChild(name)
+        if model and model:IsA("Model") then
+            table.insert(choices, model)
+        end
+    end
+    if #choices == 0 then
+        for _, obj in ipairs(CarpetModels:GetChildren()) do
+            if obj:IsA("Model") then
+                table.insert(choices, obj)
+            end
+        end
+    end
+    if #choices == 0 then
+        return nil
+    end
+    return choices[math.random(1, #choices)]
+end
+
+local function placeCarpet(player, plot, carpetModel)
+    local drop = getPart(plot, "CarpetDropOff")
+    if not drop then
+        return
+    end
+    local clone = carpetModel:Clone()
+    clone.Name = "Carpet_" .. player.UserId
+    clone.Parent = plot
+    if not clone.PrimaryPart then
+        local pp = clone:FindFirstChildWhichIsA("BasePart", true)
+        if pp then
+            clone.PrimaryPart = pp
+        end
+    end
+    if clone.PrimaryPart then
+        clone:PivotTo(drop.CFrame + Vector3.new(0, 1, 0))
+    end
+    local rarity = clone:GetAttribute("Rarity") or Config.CarpetReward and "Common" or "Common"
+    if not Config.CarpetReward[rarity] then
+        rarity = "Common"
+    end
+    clone:SetAttribute("Rarity", rarity)
+    clone:SetAttribute("OwnerUserId", player.UserId)
+    clone:SetAttribute("Cleaned", false)
+    activeCarpets[player] = clone
+    local promptParent = clone.PrimaryPart
+    if promptParent then
+        local prompt = Instance.new("ProximityPrompt")
+        prompt.Name = "CleanCarpetPrompt"
+        prompt.ActionText = "Halıyı temizle"
+        prompt.ObjectText = rarity .. " Halı"
+        prompt.HoldDuration = 0.5
+        prompt.MaxActivationDistance = 12
+        prompt.Parent = promptParent
+        prompt.Triggered:Connect(function(triggeringPlayer)
+            if triggeringPlayer ~= player or clone:GetAttribute("Cleaned") then
+                return
+            end
+            clone:SetAttribute("Cleaned", true)
+            local stats = player:FindFirstChild("leaderstats")
+            local money = stats and stats:FindFirstChild("Money")
+            if money then
+                money.Value = money.Value + (Config.CarpetReward[rarity] or 25)
+            end
+            notify(player, "Halı temizlendi! +" .. tostring(Config.CarpetReward[rarity] or 25) .. "$")
+            clone:Destroy()
+            activeCarpets[player] = nil
+            task.delay(Config.CarpetRespawnDelay, function()
+                if player.Parent and playerPlots[player] == plot then
+                    local nextCarpet = chooseCarpet()
+                    if nextCarpet then
+                        placeCarpet(player, plot, nextCarpet)
+                    end
+                end
+            end)
+        end)
+    end
+end
+
+local function walkNPCTo(npc, destination)
+    local humanoid = npc:FindFirstChildOfClass("Humanoid")
+    local root = npc:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root then
+        return
+    end
+    humanoid.WalkSpeed = Config.NPCWalkSpeed
+    local path = PathfindingService:CreatePath()
+    local ok = pcall(function()
+        path:ComputeAsync(root.Position, destination.Position)
+    end)
+    if ok and path.Status == Enum.PathStatus.Success then
+        for _, waypoint in ipairs(path:GetWaypoints()) do
+            humanoid:MoveTo(waypoint.Position)
+            local reached = humanoid.MoveToFinished:Wait()
+            if not reached then
+                break
+            end
+        end
+    else
+        humanoid:MoveTo(destination.Position)
+        humanoid.MoveToFinished:Wait()
+    end
+end
+
+local function startNPCLoop(player, plot)
+    if npcRunning[player] then
+        return
+    end
+    npcRunning[player] = true
+    task.spawn(function()
+        local firstDelivery = true
+        while player.Parent and playerPlots[player] == plot do
+            if not firstDelivery then
+                task.wait(Config.NPCSpawnInterval)
+            end
+            firstDelivery = false
+            if not player.Parent or playerPlots[player] ~= plot then
+                break
+            end
+            local npcChoices = NPCModels:GetChildren()
+            local carpet = chooseCarpet()
+            local npcTemplate = nil
+            for _, item in ipairs(npcChoices) do
+                if item:IsA("Model") then
+                    npcTemplate = item
+                    break
+                end
+            end
+            local npcSpawn = getPart(plot, "NPCSpawn")
+            local drop = getPart(plot, "CarpetDropOff")
+            if npcTemplate and npcSpawn and drop and carpet and not activeCarpets[player] then
+                local npc = npcTemplate:Clone()
+                npc.Parent = Workspace
+                if not npc.PrimaryPart then
+                    npc.PrimaryPart = npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChildWhichIsA("BasePart", true)
+                end
+                if npc.PrimaryPart then
+                    npc:PivotTo(npcSpawn.CFrame)
+                    walkNPCTo(npc, drop)
+                    if player.Parent and playerPlots[player] == plot and not activeCarpets[player] then
+                        placeCarpet(player, plot, carpet)
+                    end
+                    npc:Destroy()
+                else
+                    npc:Destroy()
+                end
+            elseif not activeCarpets[player] and carpet then
+                -- NPC model eklenmemişse oyun kilitlenmesin; halı doğrudan teslim edilir.
+                placeCarpet(player, plot, carpet)
+            end
+        end
+        npcRunning[player] = nil
+    end)
+end
+
+local function assignPlot(player)
+    local plot = getFreePlot()
+    if not plot then
+        notify(player, "Boş plot yok. Plot sayısını artır.")
+        return
+    end
+    plotOwners[plot] = player
+    playerPlots[player] = plot
+
+    player:SetAttribute("CurrentJob", Config.AutoAssignJob)
+    JobUpdate:FireClient(player, Config.AutoAssignJob)
+
+    local spawnPart = getPart(plot, "Spawn")
+    if spawnPart then
+        local character = player.Character or player.CharacterAdded:Wait()
+        local root = character:WaitForChild("HumanoidRootPart", 10)
+        if root then
+            character:PivotTo(spawnPart.CFrame + Vector3.new(0, 3, 0))
+        end
+    else
+        notify(player, plot.Name .. " içine Spawn adlı bir Part ekle.")
+    end
+
+    giveConfiguredTools(player)
+    if #CarpetModels:GetChildren() == 0 then
+        notify(player, "ReplicatedStorage/Assets/Carpets içine halı Model'leri ekle.")
+    end
+    if #NPCModels:GetChildren() == 0 then
+        notify(player, "ReplicatedStorage/Assets/CarpetNPCs içine NPC Model'i ekle.")
+    end
+    startNPCLoop(player, plot)
+end
+
+local function setupPlayer(player)
+    local leaderstats = Instance.new("Folder")
+    leaderstats.Name = "leaderstats"
+    leaderstats.Parent = player
+    local money = Instance.new("IntValue")
+    money.Name = "Money"
+    money.Value = Config.StartingMoney
+    money.Parent = leaderstats
+
+    player.CharacterAdded:Connect(function(character)
+        task.wait(0.25)
+        local plot = playerPlots[player]
+        local spawnPart = plot and getPart(plot, "Spawn")
+        if spawnPart and character.Parent then
+            character:PivotTo(spawnPart.CFrame + Vector3.new(0, 3, 0))
+        end
+    end)
+
+    assignPlot(player)
+end
+
+Players.PlayerAdded:Connect(setupPlayer)
+
+Players.PlayerRemoving:Connect(function(player)
+    local plot = playerPlots[player]
+    if plot then
+        plotOwners[plot] = nil
+        local carpet = activeCarpets[player]
+        if carpet then
+            carpet:Destroy()
+        end
+    end
+    playerPlots[player] = nil
+    activeCarpets[player] = nil
+    npcRunning[player] = nil
+end)
+
+for _, player in ipairs(Players:GetPlayers()) do
+    task.spawn(setupPlayer, player)
+end
+</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX5"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX6"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX36"><Properties><string name="Name">ClientEvents</string><ProtectedString name="Source">local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Notify = Remotes:WaitForChild("Notify")
+local JobUpdate = Remotes:WaitForChild("JobUpdate")
+
+Notify.OnClientEvent:Connect(function(message)
+    -- Kendi bildirim GUI'ni StarterGui içine ekleyince burada bağlayabilirsin.
+    print("[Cleaning Tycoon] " .. tostring(message))
+end)
+
+JobUpdate.OnClientEvent:Connect(function(jobName)
+    print("[Cleaning Tycoon] Aktif iş: " .. tostring(jobName))
+end)
+</ProtectedString></Properties></Item></Item></Item></Item></roblox>
